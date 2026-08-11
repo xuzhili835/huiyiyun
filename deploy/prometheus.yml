@@ -1,0 +1,15 @@
+# 慧医云 Prometheus 采集配置
+# 抓 backend 的 /actuator/prometheus(应用 + JVM 指标);node-exporter 仅 --profile node 起时才抓得到。
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: huiyiyun-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['backend:8080']
+
+  - job_name: node-exporter
+    static_configs:
+      - targets: ['node-exporter:9100']

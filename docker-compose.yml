@@ -1,0 +1,159 @@
+# 慧医云(HUIYI CLOUD)—— 全栈 Docker 编排
+#
+# 一键起全栈:        docker compose up -d                         (mysql+redis+backend+frontend)
+# 监控栈(可选):      docker compose --profile monitor up -d       (prometheus+grafana)
+# 主机指标(可选):    docker compose --profile node up -d          (node-exporter,2C2G 可省)
+#
+# 两者兼容:compose 内置 mysql+redis,但 backend 只认 env 的 MYSQL_HOST/REDIS_HOST——
+#   .env 改值即切腾讯云托管库,代码/镜像都不用动;切完 `docker compose stop mysql redis` 停掉闲置内置库。
+# 密钥全部走 .env(gitignore),镜像内零密钥(application-local.yml 被 backend/.dockerignore 挡)。
+
+name: huiyiyun
+
+services:
+  # ============ 数据层(内置;切托管库时 .env 改 MYSQL_HOST/REDIS_HOST 即可绕过)============
+  mysql:
+    image: mysql:8.0
+    container_name: huiyiyun-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-huiyiyun}
+      MYSQL_USER: ${MYSQL_USER:-huiyiyun}        # 应用连接用户(非 root);镜像自动授全库权限
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-huiyiyun}
+      TZ: Asia/Shanghai
+    command:
+      # Linux 迁移大坑:Win 默认 lower_case_table_names=1 / Linux 默认 0,建库前必须统一,否则迁移报错
+      - --lower_case_table_names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # 用容器自身 MYSQL_ROOT_PASSWORD($$ 延迟到容器内解析,免 host 误替换)
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [huiyiyun-net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: huiyiyun-redis
+    restart: unless-stopped
+    # 内置 redis 默认无密码(compose 内网,不对外暴露);如需密码见 deploy/DOCKER.md「加固」一节
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [huiyiyun-net]
+
+  # ============ 应用层 ============
+  backend:
+    build: { context: ./backend }
+    image: huiyiyun/backend:latest
+    container_name: huiyiyun-backend
+    restart: unless-stopped
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }       # Flyway 在 MySQL 就绪后才跑,保证建表序
+    environment:
+      # 连接默认指向 compose 服务名;切托管库时 .env 覆盖 MYSQL_HOST/REDIS_HOST 即可
+      MYSQL_HOST: ${MYSQL_HOST:-mysql}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-huiyiyun}
+      MYSQL_USER: ${MYSQL_USER:-huiyiyun}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-huiyiyun}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-0}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}   # 留空:容器不开 local(profile=本地机密)
+    env_file: .env     # HUIYI_*(JWT/KB/Aliyun)等其余配置;缺则用代码内默认(stub 模式)
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"   # 可选外露;生产可删,仅留内网 + nginx 反代
+    networks: [huiyiyun-net]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:                            # 高德 key 经 build args 注入(源自 .env,Vite 写死进 dist)
+        VITE_AMAP_KEY: ${VITE_AMAP_KEY:-}
+        VITE_AMAP_SECURITY: ${VITE_AMAP_SECURITY:-}
+    image: huiyiyun/frontend:latest
+    container_name: huiyiyun-frontend
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_started }
+    ports:
+      - "${WEB_PORT:-80}:80"
+    networks: [huiyiyun-net]
+
+  # ============ 监控栈(--profile monitor,默认不起)============
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: huiyiyun-prometheus
+    restart: unless-stopped
+    profiles: [monitor]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"   # 建议仅内网调试,生产不外露
+    networks: [huiyiyun-net]
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: huiyiyun-grafana
+    restart: unless-stopped
+    profiles: [monitor]
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-huiyiyun}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      # provisioning:启动自动建 prometheus 数据源 + 导入概览仪表盘(免手点)
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    networks: [huiyiyun-net]
+
+  # ============ 主机指标(--profile node,2C2G 可选)============
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: huiyiyun-node-exporter
+    restart: unless-stopped
+    profiles: [node]
+    pid: host
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+    ports:
+      - "${NODE_EXPORTER_PORT:-9100}:9100"
+    networks: [huiyiyun-net]
+
+volumes:
+  mysql_data:
+  redis_data:
+  grafana_data:
+  prometheus_data:
+
+networks:
+  huiyiyun-net:
+    driver: bridge

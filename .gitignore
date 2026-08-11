@@ -1,0 +1,16 @@
+# 慧医云工作区根 .gitignore(backend/ 与 frontend/ 各自另有子 .gitignore)
+
+# ===== Compose 密钥(真实值,绝不提交)=====
+.env
+.env.*
+!.env.example
+
+# ===== Docker 卷(运行时数据 / TSDB,不入库)=====
+mysql_data/
+redis_data/
+grafana_data/
+prometheus_data/
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
