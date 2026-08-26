@@ -87,6 +87,9 @@ huiyi:
       overlap: 60                       # 相邻块重叠(防边界丢句)
     retrieval:
       min-score: 0.40                   # 相关度阈值:余弦得分低于此值视为不相关并丢弃。bge-m3 下 0.30 偏松会致"非0即满topK"(沾边即全过);0.40 起筛掉弱命中、保留真相关。依 KnowledgeService 检索日志的 scores 精调;hashing(stub)下意义弱。
+    rebuild:                            # 知识库定时重建(KbRebuildScheduler):业务数据变化后文档不陈旧
+      enabled: true                     # false 关闭定时重建(手动 /api/v1/kb/rebuild 仍可用)
+      cron: "0 0 3 * * ?"               # 每天凌晨 3 点(与日志清理 3:30 错峰);幂等,manual 手导文档保留
     # 真实 api-key 放 application-local.yml(gitignore):huiyi.kb.siliconflow.api-key
 
 springdoc:

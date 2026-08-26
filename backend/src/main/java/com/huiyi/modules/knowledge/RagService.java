@@ -3,8 +3,6 @@ package com.huiyi.modules.knowledge;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huiyi.common.security.CurrentUser;
 import com.huiyi.common.security.SecurityContextHolder;
-import com.huiyi.modules.dashboard.mapper.DashboardMapper;
-import com.huiyi.modules.dashboard.vo.ScaleVO;
 import com.huiyi.modules.knowledge.dto.ChatTurn;
 import com.huiyi.modules.knowledge.llm.ChatProvider;
 import com.huiyi.modules.knowledge.model.Retrieval;
@@ -17,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * 检索增强生成(RAG)的 G:把检索命中的片段喂给 LLM 作答,并连同可溯源的来源一起返回。
@@ -33,53 +30,50 @@ public class RagService {
     private final ChatProvider chatProvider;
     private final KbScopeResolver scopeResolver;
     private final ObjectMapper objectMapper;
-    private final DashboardMapper dashboardMapper;
-
-    /** 计数/规模类问题关键词:命中则把平台实时规模注入资料,避免用文档里陈旧的旧计数(如"5个网点")作答。 */
-    private static final Pattern COUNT_Q = Pattern.compile("多少|几个|几[家位名人种间]|数量|总数|共计|共有|一共|统计|规模|数目");
+    private final KbLiveDataProvider liveData;
 
     public KbAnswerVO ask(String query, List<ChatTurn> history, int topK) {
         CurrentUser u = SecurityContextHolder.get();
         Integer role = u == null ? null : u.getRole();
         Set<String> scopes = scopeResolver.visibleScopes(u);
-        List<Retrieval> hits = knowledgeService.search(query, topK, scopes);
+
+        // 多轮历史瘦身:只取最近 3 轮、每条截断 300 字,防止历史膨胀拖慢 DeepSeek-V3 多轮作答(第 2 问起的"等很久")
+        List<ChatTurn> hist = trimHistory(history);
+
+        // 多轮指代消解(修"追问检索失效"):嵌入模型无上下文,直接检索"它有什么注意事项"会召回错文档。
+        // 改写仅用于检索;作答仍喂原句 + 历史(生成模型可结合上文)。失败自动回退原句,不影响作答。
+        String searchQuery = hist.isEmpty() ? query : chatProvider.rewrite(query, hist);
+        if (!searchQuery.equals(query)) {
+            log.info("kb rewrite: '{}' -> '{}'", abbrev(query, 40), abbrev(searchQuery, 60));
+        }
+        List<Retrieval> hits = knowledgeService.search(searchQuery, topK, scopes);
 
         // 把「可跳转目的地目录」追加进给 LLM 的提问(让 LLM 自定动作、但只能从合法路由选);
         // 日志记的是原始 query(controller 侧 dto.getQuery()),不被这段指令污染。
         String qForLlm = query + KbActionParser.promptCatalog(role);
 
-        // 计数/规模类问题:拉取平台实时规模(公开数据,见 /public/stats)作为权威依据注入。
-        // 知识库只从"已导入文档"作答,文档里的计数会陈旧(如仍写"5个网点"),导致"有多少个网点"答出与真实不符的数字。
-        // 命中计数关键词时,把实时规模塞进资料前置位,标"以此为准",优先于旧文档计数。
-        ScaleVO scale = (query != null && COUNT_Q.matcher(query).find()) ? dashboardMapper.scaleStats() : null;
-        String liveScale = null;
-        if (scale != null) {
-            liveScale = "【平台实时规模·系统注入·最新真实数据,计数以此为准(优先于其他资料里的旧数字),作答时无需为本条标注来源序号】"
-                    + "销售网点 " + scale.getLocationCount() + " 家、合作医疗机构 " + scale.getInstitutionCount()
-                    + " 家、在册医师 " + scale.getDoctorCount() + " 人、在管药品 " + scale.getDrugCount() + " 种。";
-        }
-
-        // 多轮历史瘦身:只取最近 3 轮、每条截断 300 字,防止历史膨胀拖慢 DeepSeek-V3 多轮作答(第 2 问起的"等很久")
-        List<ChatTurn> hist = trimHistory(history);
+        // 动态业务数据注入(意图→行级查库→preamble):平台规模/药品库存/需求单等"现在怎么样"类
+        // 高频提问,静态文档答不了(答了也陈旧)。详见 KbLiveDataProvider;无意图/无权限返回 null。
+        String livePreamble = liveData.preambleFor(query, u);
 
         KbAnswerVO vo = new KbAnswerVO();
         boolean hasLocal = !hits.isEmpty();
 
         try {
-            if (!hasLocal && liveScale == null) {
+            if (!hasLocal && livePreamble == null) {
                 // 双能力:本地 0 命中、且非计数问题 → 回退到模型通用知识(mode=general,前端显「通用知识·非本平台数据」标识)。
                 vo.setAnswer(chatProvider.answerGeneral(qForLlm, hist));
                 vo.setSources(new ArrayList<>());
                 vo.setMode("general");
                 log.info("kb ask q='{}' hits=0 -> general-knowledge fallback chat={}", abbrev(query, 40), chatProvider.name());
             } else {
-                // 有本地命中,或计数问题(注入实时规模):严格按资料作答——仅依据资料、无依据说明、标来源。
+                // 有本地命中,或注入了实时数据:严格按资料/实时数据作答——仅依据资料、无依据说明、标来源。
+                // 资料 [1..n] 与 sources 列表一一对应;实时规模走 preamble(编号体系之外)——修引用序号错位。
                 List<String> passages = new ArrayList<>();
-                if (liveScale != null) passages.add(liveScale);   // 实时规模前置为资料[1],优先于旧文档
                 for (Retrieval r : hits) {
                     passages.add(r.getChunk().getText());
                 }
-                vo.setAnswer(chatProvider.answer(qForLlm, passages, hist));
+                vo.setAnswer(chatProvider.answer(qForLlm, passages, livePreamble, hist));
                 List<KbAnswerVO.Source> sources = new ArrayList<>(hits.size());
                 for (Retrieval r : hits) {
                     KbAnswerVO.Source s = new KbAnswerVO.Source();
@@ -92,7 +86,7 @@ public class RagService {
                 }
                 vo.setSources(sources);
                 vo.setMode("local");
-                log.info("kb ask q='{}' hits={} liveScale={} chat={}", abbrev(query, 40), hits.size(), liveScale != null, chatProvider.name());
+                log.info("kb ask q='{}' hits={} liveData={} chat={}", abbrev(query, 40), hits.size(), livePreamble != null, chatProvider.name());
             }
         } catch (KbUnavailableException e) {
             // 作答服务不可用(网络断连 / HTTP 非 2xx / key 失效等)是异常,不是答案——
@@ -110,6 +104,22 @@ public class RagService {
         if (KbRefusalDetector.isRefusal(vo.getAnswer())) {
             vo.setSources(new ArrayList<>());
             vo.setMode("out_of_scope");
+        }
+
+        // 同理收口"暂无数据"答案(修"答案说没数据却列来源"):LLM 明说资料答不了且未引用任何 [n] →
+        // 来源与答案无关,清掉防误导溯源;若答案仍引用了 [n](资料提供了部分信息)则保留。
+        // mode 不动(仍是 local——确曾检索,只是资料不足),与 out_of_scope(整个提问越界)语义不同。
+        if (KbRefusalDetector.isNoDataAnswer(vo.getAnswer())) {
+            vo.setSources(new ArrayList<>());
+        }
+
+        // 实时数据标注兜底:注入过 live preamble 但模型漏写「(实时数据)」(实测偶发)→ 末尾统一补注。
+        // 拒答/无数据答案不补(那两类未使用实时数据)。确定性保证:凡含实时数据的回答必带标注。
+        if (livePreamble != null && vo.getAnswer() != null
+                && !vo.getAnswer().contains("(实时数据)")
+                && !KbRefusalDetector.isRefusal(vo.getAnswer())
+                && !KbRefusalDetector.isNoDataAnswer(vo.getAnswer())) {
+            vo.setAnswer(vo.getAnswer() + "\n(注:库存/需求单/计数等为实时数据,由系统自动查询注入,以业务页面为准)");
         }
 
         // 解析 LLM 在回答末尾追加的 [[ACTION|...]] 标记 → 结构化动作(按角色白名单校验)+ 剔除正文标记

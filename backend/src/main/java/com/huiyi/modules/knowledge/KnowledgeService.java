@@ -98,11 +98,44 @@ public class KnowledgeService {
         return doc.getId();
     }
 
-    /** 检索:嵌入查询 → 向量库 topK(按 allowedScopes 行级过滤)→ minScore 过滤弱命中 → 回表取块文本 + 得分。按相关度降序。 */
+    /** 精确标识符提取:字母开头≥5位(批文 H20000102)或数字开头≥6位(信用代码 91321200YZJ01、电话 139…)。
+     *  bge-m3 等语义嵌入对字母数字串表征极弱,"H20000102 是什么药"纯向量检索大概率召回失败——
+     *  此类查询先走 SQL 精确层(LIKE 命中文本),语义层仅作补充。 */
+    private static final java.util.regex.Pattern EXACT_TOKEN =
+            java.util.regex.Pattern.compile("[A-Za-z][A-Za-z0-9]{4,}|[0-9][A-Za-z0-9]{5,}");
+
+    /** 检索:① 查询含精确标识符 → SQL LIKE 精确层(行级校验后置顶,score=0.99);
+     *  ② 语义层:嵌入 → 向量库 topK(scope 行级过滤)→ minScore 过滤;两层按 docId:ordinal 去重合并。
+     *  注意:query 应为"独立完整的问题"(多轮追问需先经 ChatProvider.rewrite 消解代词,由 RagService 负责)——
+     *  嵌入模型不理解上下文,直接嵌入"它有什么注意事项"会召回错误文档。 */
     public List<Retrieval> search(String query, int topK, Set<String> allowedScopes) {
+        List<Retrieval> out = new ArrayList<>(topK);
+        java.util.Set<String> seen = new java.util.HashSet<>();   // "docId:ordinal" 去重(精确层优先,语义层不重复)
+
+        // ① 精确层:标识符 LIKE 命中的块置顶(确定性 > 语义相似度;不受 minScore 约束)
+        String token = firstExactToken(query);
+        int exactCnt = 0;
+        if (token != null) {
+            List<KnowledgeChunk> rows = chunkMapper.selectList(new LambdaQueryWrapper<KnowledgeChunk>()
+                    .like(KnowledgeChunk::getText, token)
+                    .last("limit " + Math.max(topK, 5)));
+            for (KnowledgeChunk ck : rows) {
+                KnowledgeDocument doc = docMapper.selectById(ck.getDocId());
+                if (doc == null) continue;
+                String scope = doc.getScope() == null ? "GLOBAL" : doc.getScope();
+                if (allowedScopes != null && !allowedScopes.contains(scope)) {
+                    continue;   // 精确层同样受行级隔离:批文命中的文档若无权可见,不返回(防侧信道)
+                }
+                if (seen.add(ck.getDocId() + ":" + ck.getOrdinal())) {
+                    out.add(new Retrieval(ck, 0.99));
+                    exactCnt++;
+                }
+            }
+        }
+
+        // ② 语义层
         float[] q = embedding.embed(query);
         List<VectorHit> hits = vectorStore.search(q, topK, allowedScopes);
-        List<Retrieval> out = new ArrayList<>(hits.size());
         for (VectorHit h : hits) {
             if (h.getScore() < minScore) continue;   // 低于阈值=不相关,丢弃(避免假命中挤掉通用知识回退)
             String[] parts = h.getId().split(":");
@@ -111,6 +144,9 @@ public class KnowledgeService {
             }
             long docId = Long.parseLong(parts[0]);
             int ordinal = Integer.parseInt(parts[1]);
+            if (!seen.add(docId + ":" + ordinal)) {
+                continue;   // 精确层已收,不重复
+            }
             KnowledgeChunk ck = chunkMapper.selectOne(new LambdaQueryWrapper<KnowledgeChunk>()
                     .eq(KnowledgeChunk::getDocId, docId)
                     .eq(KnowledgeChunk::getOrdinal, ordinal)
@@ -119,10 +155,11 @@ public class KnowledgeService {
                 out.add(new Retrieval(ck, h.getScore()));
             }
         }
-        // 诊断:打印候选 topK 的分数(过滤前,降序)+ 过 minScore 保留数,便于据此精调 huiyi.kb.retrieval.min-score。
-        // "非0即满topK"通常即门槛太松:候选分数普遍刚过线(如 0.32~0.39)→ 全保留;据此把门槛提到能筛掉弱命中的值。
-        if (log.isInfoEnabled() && !hits.isEmpty()) {
-            // 打印「分数@docId」:分数看区分度,docId 看是否同一篇文档的多个 chunk 在霸占名额(决定要不要做同文档去重)
+        if (out.size() > topK) {
+            out = new ArrayList<>(out.subList(0, topK));   // 精确层优先占坑,语义层补足
+        }
+        // 诊断:打印候选 topK 的分数(过滤前,降序)+ 精确层命中数 + 过 minScore 保留数,便于精调 min-score。
+        if (log.isInfoEnabled() && (!hits.isEmpty() || exactCnt > 0)) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < hits.size(); i++) {
                 if (i > 0) sb.append(',');
@@ -132,10 +169,18 @@ public class KnowledgeService {
                 sb.append(String.format("%.3f@%s", hh.getScore(), c > 0 ? id.substring(0, c) : id));
             }
             String qs = query == null ? "" : (query.length() > 30 ? query.substring(0, 30) : query);
-            log.info("kb retrieve q='{}' minScore={} candTopK={} scores=[{}] kept={}",
-                    qs, minScore, hits.size(), sb, out.size());
+            log.info("kb retrieve q='{}' minScore={} exact={} semCand=[{}] kept={}",
+                    qs, minScore, exactCnt, sb, out.size());
         }
         return out;
+    }
+
+    /** 取第一个"像精确标识符"的 token(全大写批文/长短号;普通英文单词如 antibiotic 长度≥8 也会命中,
+     *  但 LIKE 不中即无副作用,只多一次轻量 SQL,可接受)。 */
+    private static String firstExactToken(String query) {
+        if (query == null) return null;
+        java.util.regex.Matcher m = EXACT_TOKEN.matcher(query);
+        return m.find() ? m.group() : null;
     }
 
     public List<KnowledgeDocument> listDocs() {

@@ -19,4 +19,21 @@ public final class KbRefusalDetector {
         String a = answer.trim();
         return a.contains("不在") && a.contains("服务范围");
     }
+
+    /** 资料引用标记 [n](判断"暂无数据"答案是否还引用了资料:引用=部分可答,保留来源;未引用=整体无据,应清来源)。 */
+    private static final java.util.regex.Pattern CITATION = java.util.regex.Pattern.compile("\\[\\d+\\]");
+
+    /**
+     * 「知识库暂无该数据」判定:答案明说资料整体答不了、且未引用任何 [n] 资料
+     * → 调用方应清空来源列表(来源与答案无关,留着会误导溯源——修"答案说没数据却列 5 条来源"的错位)。
+     *
+     * 话术「知识库暂无该数据」由作答 prompt 钉死(见 SiliconFlowChatProvider ②分支),故可确定性识别;
+     * 与 isRefusal 的取舍同理:宁漏判(变体话术落回"正常保留来源")不误判。
+     * 带 [n] 引用的不算(如"资料仅提供地址,科室信息知识库暂无该数据 [1]"——[1] 确实供了部分信息,来源应保留)。
+     */
+    public static boolean isNoDataAnswer(String answer) {
+        if (answer == null) return false;
+        String a = answer.trim();
+        return a.contains("知识库暂无该数据") && !CITATION.matcher(a).find();
+    }
 }

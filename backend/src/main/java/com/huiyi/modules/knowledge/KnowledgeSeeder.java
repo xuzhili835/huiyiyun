@@ -64,7 +64,8 @@ public class KnowledgeSeeder {
     /** 业务来源标识(= KbIngestDTO.sourceType);rebuild 据此清旧、保留 manual 手导。 */
     private static final Set<String> BUSINESS_SOURCES = Set.of(
             "drug", "essential_material", "company_policy",
-            "pharma_company", "medical_institution", "department", "sales_location");
+            "pharma_company", "medical_institution", "department", "sales_location",
+            "platform_doc");
 
     private static final Long SYSTEM_USER = 0L;   // 系统自动建库的 createdBy
 
@@ -73,6 +74,7 @@ public class KnowledgeSeeder {
         int removed = clearBusinessDocs();
         Map<String, Long> byType = new LinkedHashMap<>();
         int docs = 0;
+        docs += tally("平台文档", byType, seedPlatformDocs());
         docs += tally("必备材料", byType, seedEssentialMaterial());
         docs += tally("药品", byType, seedDrug());
         docs += tally("政策公告", byType, seedCompanyPolicy());
@@ -103,6 +105,58 @@ public class KnowledgeSeeder {
 
     // ---- 各业务表 → 知识文档(拼描述性文本 + 定 scope)----
 
+    /**
+     * 平台自述文档(平台介绍/注册登录/业务流程/FAQ):租户进入系统的第一问往往是"你们是干嘛的、怎么用",
+     * 而非某个具体药品——不灌这几篇,新用户的前几个提问全部落空到通用知识。GLOBAL 全员可见,
+     * sourceType=platform_doc 随 rebuild 刷新(内容改动后重灌即生效)。
+     */
+    private int seedPlatformDocs() {
+        int n = 0;
+        ingest("platform_doc", "平台介绍-慧医云是什么",
+                """
+                慧医云(HUIYI CLOUD)是一个 B 端数字医疗服务平台,打通药品供应链全链路:药企铺货 → \
+                医疗机构/医师反馈临床用药需求 → 药企响应补货 → 销售网点出库销售 → 库存预警与台账对账。
+                平台五类角色:系统管理员(运营全局)、医药公司用户(管理自家药品/库存/网点/政策)、\
+                医疗机构管理员(管理本院科室与医师)、医师(提交临床用药需求与用量反馈)、游客(只读浏览公开数据)。
+                核心能力:药品目录与库存管理、临床需求闭环、销售网点地图、政策公告、必备材料查询、\
+                本地知识库 AI 问答(本助手)。""",
+                "GLOBAL", "platform-intro");
+        n++;
+        ingest("platform_doc", "指南-注册与登录",
+                """
+                登录方式:账号密码登录(正式账号),登录页有滑块人机验证;游客可免注册领取临时令牌体验只读功能(有效期 2 小时)。
+                账号由管理员或对应角色创建:药企账号由管理员创建并关联公司;机构账号由管理员创建并关联医院;\
+                医师账号由所属机构管理员创建。忘记密码请联系平台管理员重置。
+                游客可浏览:公开统计、药品目录、政策公告、必备材料,并可使用本 AI 助手提问公共知识;\
+                涉及租户私有数据(药企价格政策、院内科室、库存)游客与外部租户不可见。""",
+                "GLOBAL", "platform-guide-login");
+        n++;
+        ingest("platform_doc", "指南-核心业务流程",
+                """
+                供需闭环流程:
+                1. 药企入驻:管理员创建药企与账号(审核通过后可登录),维护药品目录,给各销售网点铺货(初始化库存与售价)。
+                2. 需求提交:医师在"临床需求"页提交用药需求或用量反馈(可标紧急),本院机构管理员可查看本院全部需求。
+                3. 需求处理:药企在需求池认领/关联本公司后处理(补货、答复),医师可看到处理状态与回复。
+                4. 销售与库存:网点销售出库自动扣库存、生成销售台账;库存低于阈值触发预警,药企补货入库。
+                5. 台账对账:入库-出库-库存自动对账,不平即告警,管理员可查全链路操作日志。
+                各环节入口:药企用"药品/库存/网点/政策"菜单,医师用"临床需求"菜单,机构用"科室/医师"菜单。""",
+                "GLOBAL", "platform-guide-flow");
+        n++;
+        ingest("platform_doc", "FAQ-常见问题",
+                """
+                问:AI 助手能答什么?答:药品知识、医保政策、报销必备材料、药企/机构/网点信息、平台功能与操作流程;\
+                问库存数、需求单进度等实时数据时,答案会标注(实时数据),以页面为准。
+                问:为什么有的问题我看不到、同事能看到?答:知识库按归属行级隔离——药企私有政策仅本药企可见,\
+                院内科室仅本院可见;登录身份不同,可见范围不同。
+                问:答案里的 [1][2] 是什么?答:可点击的来源出处,点击可查看命中的原文片段,答案可溯源。
+                问:AI 说"知识库暂无该数据"是什么意思?答:该信息不在知识库且非可注入的实时数据;\
+                涉及平台业务的动态数据请到对应业务页面查看,通用医学常识可换个问法再试。
+                问:回答不满意怎么办?答:换具体一点的问法(带上药品名/机构名/城市名),或联系管理员补充知识库文档。""",
+                "GLOBAL", "platform-faq");
+        n++;
+        return n;
+    }
+
     private int seedEssentialMaterial() {
         int n = 0;
         for (EssentialMaterial m : essentialMaterialMapper.selectList(null)) {
@@ -114,11 +168,32 @@ public class KnowledgeSeeder {
         return n;
     }
 
+    /** 常见药品 → 说明书要点(适应症/用法/注意)。drug 表只有规格/批文等注册信息,不补则
+     *  "这药怎么吃、有什么禁忌"全靠 LLM 现场用通用知识编且不可溯源(与 DEPT_SCOPE 同理,
+     *  把标准药品知识固化进知识库,答案有据可依)。按药品名精确匹配,未命中保持原样。
+     *  内容取各药标准说明书要点,课程演示用途;具体用药仍以实际说明书和医嘱为准(文档中已注明)。 */
+    private static final Map<String, String> DRUG_INFO = Map.ofEntries(
+            Map.entry("阿莫西林胶囊", "适应症:青霉素类抗生素,用于敏感菌引起的呼吸道、尿路、皮肤软组织等感染 | 用法用量:口服一次0.5g,每6~8小时一次 | 注意事项:青霉素过敏者禁用,用前须询问过敏史,尊医嘱"),
+            Map.entry("布洛芬片", "适应症:解热镇痛抗炎药,缓解轻中度疼痛(头痛、牙痛、关节痛、肌肉痛、痛经)及感冒发热 | 用法用量:口服一次0.2~0.4g,需要时间隔4~6小时重复,24小时不超过4次 | 注意事项:对非甾体抗炎药过敏、活动性消化道溃疡或出血者禁用,孕妇哺乳期慎用"),
+            Map.entry("阿司匹林", "适应症:解热镇痛抗炎,小剂量用于抑制血小板聚集 | 用法用量:解热镇痛一次0.3~0.6g,一日3次;抗血小板遵医嘱小剂量 | 注意事项:对水杨酸类过敏、活动性溃疡、血友病者禁用,儿童病毒感染慎用"),
+            Map.entry("氨氯地平片", "适应症:钙通道阻滞剂,用于高血压、冠心病心绞痛 | 用法用量:口服一次5mg,一日1次,可增至10mg | 注意事项:低血压、肝功能不全者慎用,避免与葡萄柚汁同服"),
+            Map.entry("二甲双胍片", "适应症:双胍类降糖药,2型糖尿病一线用药(尤其超重者) | 用法用量:口服一次0.5g,一日2~3次,餐时或餐后服减少胃肠反应 | 注意事项:严重肝肾功能不全、酗酒者禁用,碘造影检查前后48小时暂停"),
+            Map.entry("硝苯地平控释片", "适应症:钙通道阻滞剂,用于高血压、心绞痛 | 用法用量:口服一次30mg,一日1次,整片吞服不可嚼碎 | 注意事项:低血压者慎用,可能出现踝部水肿、面部潮红"),
+            Map.entry("奥美拉唑肠溶胶囊", "适应症:质子泵抑制剂,用于胃十二指肠溃疡、反流性食管炎、幽门螺杆菌根除联合用药 | 用法用量:口服一次20mg,一日1~2次,晨起吞服 | 注意事项:长期使用关注镁水平与骨折风险,怀疑胃恶性肿瘤应先排除"),
+            Map.entry("蓝芩口服液", "适应症:清热解毒、利咽消肿,用于急性咽炎肺胃实热证所致咽痛咽干 | 用法用量:口服一次10ml,一日3次 | 注意事项:脾虚大便溏者慎用,孕妇慎用,忌烟酒辛辣"),
+            Map.entry("板蓝根颗粒", "适应症:清热解毒、凉血利咽,用于病毒性感冒引起的咽喉肿痛 | 用法用量:开水冲服一次5~10g,一日3~4次 | 注意事项:风寒感冒不适用,糖尿病患者选无糖型,脾虚便溏慎用"),
+            Map.entry("胃苏颗粒", "适应症:理气消胀、和胃止痛,用于气滞型胃脘痛(胃胀、嗳气) | 用法用量:开水冲服一次5g,一日3次,15天一疗程 | 注意事项:孕妇忌服,忌生冷油腻"),
+            Map.entry("右美沙芬片", "适应症:中枢性镇咳药,用于干咳 | 用法用量:口服一次15~30mg,一日3次 | 注意事项:痰多者应在医生指导下与祛痰药合用,服药期间避免饮酒,驾驶员慎用"));
+
     private int seedDrug() {
         int n = 0;
         for (Drug d : drugMapper.selectList(null)) {
+            // DRUG_INFO 值本身已是"标签:值 | …"格式,直接作为第二行;未命中(新药/脏数据)无第二行,保持纯注册信息
+            String info = DRUG_INFO.get(d.getName() == null ? "" : d.getName().trim());
             String text = fields("药品", d.getName(), "规格", d.getSpecification(), "剂型", d.getDosageForm(),
-                    "生产企业", d.getProducer(), "批准文号", d.getApprovalNo());
+                    "生产企业", d.getProducer(), "批准文号", d.getApprovalNo())
+                    + (info == null ? "" : "\n" + info)
+                    + "\n(具体用药以实际说明书和医嘱为准)";
             ingest("drug", "药品-" + d.getName(), text, "GLOBAL", id(d));
             n++;
         }
@@ -165,6 +240,15 @@ public class KnowledgeSeeder {
         return n;
     }
 
+    /** 常见科室 → 诊疗范围描述。department 表只有名字没有介绍,不补则文档仅"机构:x | 科室:y"十余字,
+     *  RAG 对"某科室看什么病"无据可依,LLM 只能现场用通用知识编(答案与来源脱节)。
+     *  把诊疗范围固化进知识库文本 = 变成可溯源的库内容;未命中的科室名(含脏数据)自动跳过,保持原样。 */
+    private static final Map<String, String> DEPT_SCOPE = Map.of(
+            "内科", "主要诊治呼吸、消化、心血管、内分泌等系统的常见病、多发病及慢性病,如感冒、肺炎、胃炎、高血压、糖尿病",
+            "外科", "主要诊治阑尾炎、疝、胆结石、体表肿物等需手术处理的疾病,以及外伤清创缝合",
+            "心内科", "主要诊治冠心病、高血压、心力衰竭、心律失常、心肌病等心血管系统疾病",
+            "儿科", "主要诊治儿童感冒、发热、咳嗽、腹泻、肺炎等常见病,以及儿童保健");
+
     private int seedDepartment() {
         // 拼"机构名 - 科室":先建 institutionId→name 映射,避免 N+1。
         Map<Long, String> instNames = new HashMap<>();
@@ -174,7 +258,9 @@ public class KnowledgeSeeder {
         int n = 0;
         for (Department d : departmentMapper.selectList(null)) {
             String inst = instNames.getOrDefault(d.getInstitutionId(), "");
-            String text = fields("机构", inst, "科室", d.getName());
+            // 诊疗范围按科室名匹配补充(名字为空/未知/脏数据时 fields 自动跳过该字段,不破坏原文)
+            String text = fields("机构", inst, "科室", d.getName())
+                    + "\n" + fields("诊疗范围", DEPT_SCOPE.get(d.getName() == null ? "" : d.getName().trim()));
             String scope = d.getInstitutionId() != null ? "INSTITUTION:" + d.getInstitutionId() : "GLOBAL";
             ingest("department", "科室-" + inst + "-" + nullToEmpty(d.getName()), text, scope, id(d));
             n++;
