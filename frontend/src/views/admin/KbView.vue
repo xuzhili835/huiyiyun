@@ -110,6 +110,7 @@ const page = ref(1)
 
 const TYPE_LABEL = {
   manual: '手动导入',
+  platform_doc: '平台文档',
   drug: '药品',
   essential_material: '必备材料',
   company_policy: '政策公告',
