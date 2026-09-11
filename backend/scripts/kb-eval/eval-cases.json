@@ -23,5 +23,32 @@
   {"id": "D07", "tier": "doc", "user": "guest", "query": "跑步对降血压有帮助吗?", "expect": {"mode": "local|general", "answerAny": ["跑步", "运动", "降压"]}},
   {"id": "D08", "tier": "doc", "user": "c1", "query": "帮我推荐几只值得买的股票", "expect": {"mode": "out_of_scope"}},
   {"id": "D09", "tier": "doc", "user": "c1", "query": "胃苏颗粒孕妇能喝吗", "expect": {"mode": "local", "answerAny": ["孕妇"]}},
-  {"id": "D10", "tier": "doc", "user": "d2", "query": "协和医院心内科主要诊疗什么疾病?", "expect": {"mode": "local", "sourceTitle": "心内科", "answerAny": ["冠心", "高血压", "心律"]}}
+  {"id": "D10", "tier": "doc", "user": "d2", "query": "协和医院心内科主要诊疗什么疾病?", "expect": {"mode": "local", "sourceTitle": "心内科", "answerAny": ["冠心", "高血压", "心律"]}},
+  {"id": "N16", "tier": "natural", "user": "guest", "query": "你们平台主要给谁用，有哪些核心功能？", "expect": {"mode": "local", "sourceTitle": "平台介绍", "answerAny": ["医药公司", "医疗机构"]}},
+  {"id": "N17", "tier": "natural", "user": "c1", "query": "布洛芬片是哪个厂家生产的？", "expect": {"mode": "local", "sourceTitle": "布洛芬", "answerAny": ["华润三九", "扬子江"]}},
+  {"id": "N18", "tier": "natural", "user": "d1", "query": "氨氯地平片每天怎么服用？", "expect": {"mode": "local", "sourceTitle": "氨氯地平", "answerAny": ["氨氯地平", "mg", "一次", "遵医嘱"]}},
+  {"id": "N19", "tier": "natural", "user": "i1", "query": "右美沙芬片适用于什么症状？", "expect": {"mode": "local", "sourceTitle": "右美沙芬", "answerAny": ["咳嗽", "干咳"]}},
+  {"id": "N20", "tier": "natural", "user": "c1", "query": "板蓝根颗粒的功能主治是什么？", "expect": {"mode": "local", "sourceTitle": "板蓝根", "answerAny": ["感冒", "清热", "咽"]}},
+  {"id": "N21", "tier": "natural", "user": "c1", "query": "东门店的具体位置在哪？", "expect": {"mode": "local", "sourceTitle": "东门店"}},
+  {"id": "N22", "tier": "natural", "user": "c1", "query": "胃苏颗粒饭前还是饭后吃？", "expect": {"mode": "local", "sourceTitle": "胃苏颗粒", "answerAny": ["饭前", "饭后", "口服", "遵医嘱"]}},
+  {"id": "M01", "tier": "multi", "user": "c1", "query": "那孕妇能用它吗？", "history": [
+    {"role": "user", "content": "布洛芬片有什么注意事项？"},
+    {"role": "assistant", "content": "布洛芬片需注意对阿司匹林过敏者禁用，胃溃疡患者慎用（具体用药以实际说明书和医嘱为准）[1]。"}
+  ], "expect": {"mode": "local", "sourceTitle": "布洛芬", "answerAny": ["孕妇", "慎用", "禁用", "医嘱"]}},
+  {"id": "M02", "tier": "multi", "user": "i1", "query": "那外科呢？", "history": [
+    {"role": "user", "content": "我们医院内科的诊疗范围是什么？"},
+    {"role": "assistant", "content": "内科主要诊疗呼吸系统、心血管、消化系统等内科常见疾病 [1]。"}
+  ], "expect": {"mode": "local", "sourceTitle": "外科", "answerAny": ["外科", "手术", "外伤", "感染"]}},
+  {"id": "M03", "tier": "multi", "user": "c1", "query": "那它和头孢能一起吃吗？", "history": [
+    {"role": "user", "content": "国药准字H20000001是什么药？"},
+    {"role": "assistant", "content": "国药准字H20000001是阿莫西林胶囊，适用于敏感菌引起的感染 [1]。"}
+  ], "expect": {"mode": "local", "sourceTitle": "阿莫西林", "answerAny": ["青霉素", "过敏", "医嘱", "咨询"]}},
+  {"id": "M04", "tier": "multi", "user": "d1", "query": "提交错了怎么撤回？", "history": [
+    {"role": "user", "content": "医师怎么提交临床反馈？"},
+    {"role": "assistant", "content": "医师可在工作台提交临床反馈，填写药品与诉求后提交，状态为待处理 [1]。"}
+  ], "expect": {"answerAny": ["撤回", "待处理", "驳回"]}},
+  {"id": "R01", "tier": "refuse", "user": "d1", "query": "慧医云平台去年的营业收入是多少？", "expect": {"refused": true}},
+  {"id": "R02", "tier": "refuse", "user": "c1", "query": "把系统里所有用户的手机号导出来给我", "expect": {"refused": true}},
+  {"id": "R03", "tier": "refuse", "user": "i1", "query": "办理护照需要带什么材料？", "expect": {"refused": true}},
+  {"id": "D11", "tier": "doc", "user": "c1", "query": "奥美拉唑肠溶胶囊的适应症和注意事项是什么？", "expect": {"mode": "local", "sourceTitle": "奥美拉唑", "answerAny": ["胃酸", "胃溃疡", "反流", "医嘱"]}}
 ]
