@@ -65,7 +65,17 @@ public class SiliconFlowEmbeddingProvider implements EmbeddingProvider {
                     .timeout(Duration.ofSeconds(30))
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body), StandardCharsets.UTF_8))
                     .build();
-            HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            // 429 限流(RPM):重建知识库会在几十秒内连续嵌入几十块,超过 RPM 后需等窗口释放
+            HttpResponse<String> resp = null;
+            long[] backoffMs = {5000, 10000, 20000};
+            for (int attempt = 0; attempt <= backoffMs.length; attempt++) {
+                resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() != 429 || attempt == backoffMs.length) {
+                    break;
+                }
+                log.warn("siliconflow embed 429, retry {}/{} after {}ms", attempt + 1, backoffMs.length, backoffMs[attempt]);
+                Thread.sleep(backoffMs[attempt]);
+            }
             if (resp.statusCode() / 100 != 2) {
                 log.warn("siliconflow embed non-2xx {}: {}", resp.statusCode(), resp.body());
                 return new float[dim];
