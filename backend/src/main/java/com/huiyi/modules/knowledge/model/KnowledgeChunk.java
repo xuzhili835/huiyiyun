@@ -18,8 +18,10 @@ public class KnowledgeChunk {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long docId;
-    private Integer ordinal;      // 块序号,从 0
-    private String text;          // 块文本
+    private Integer ordinal;      // 子块序号,从 0
+    private Integer parentIndex;  // 父块序号(子块所属);null=父子切块前的旧数据
+    private String text;          // 子块文本(嵌入/检索用)
+    private String parentText;    // 父块文本(命中子块时返回给 LLM 的上下文)
     private Integer tokenCount;   // 近似长度(字符数)
     private String metadata;      // JSON 文本:回显用 {title, sourceType, ...}
     private LocalDateTime createdAt;

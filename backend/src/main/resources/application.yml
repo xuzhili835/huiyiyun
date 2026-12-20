@@ -83,8 +83,12 @@ huiyi:
     vectorstore:
       impl: mysql                       # 向量库实现:mysql(默认:MySQL存档+内存检索,重启不丢)/ memory(纯内存,测试)
     chunk:
-      size: 500                         # 每块字符数
-      overlap: 60                       # 相邻块重叠(防边界丢句)
+      size: 500                         # 子块字符数(嵌入/检索单元)
+      overlap: 60                       # 相邻子块重叠(防边界丢句)
+      parent-size: 1200                 # 父块目标字符数(命中子块→返回父块全文给 LLM,补上下文)
+    rerank:                             # 二阶段精排(粗召回候选→交叉编码器重排→topK 喂 LLM);key 为空或 enabled=false 自动退回粗召回
+      enabled: true
+      model: BAAI/bge-reranker-v2-m3    # SiliconFlow /v1/rerank 托管模型
     retrieval:
       min-score: 0.40                   # 相关度阈值:余弦得分低于此值视为不相关并丢弃。bge-m3 下 0.30 偏松会致"非0即满topK"(沾边即全过);0.40 起筛掉弱命中、保留真相关。依 KnowledgeService 检索日志的 scores 精调;hashing(stub)下意义弱。
     rebuild:                            # 知识库定时重建(KbRebuildScheduler):业务数据变化后文档不陈旧

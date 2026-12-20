@@ -31,6 +31,7 @@ public class RagService {
     private final KbScopeResolver scopeResolver;
     private final ObjectMapper objectMapper;
     private final KbLiveDataProvider liveData;
+    private final Reranker reranker;
 
     public KbAnswerVO ask(String query, List<ChatTurn> history, int topK) {
         CurrentUser u = SecurityContextHolder.get();
@@ -46,7 +47,10 @@ public class RagService {
         if (!searchQuery.equals(query)) {
             log.info("kb rewrite: '{}' -> '{}'", abbrev(query, 40), abbrev(searchQuery, 60));
         }
-        List<Retrieval> hits = knowledgeService.search(searchQuery, topK, scopes);
+        // 二阶段检索:粗召回多取一些候选(2 倍,下限 8)→ rerank 交叉编码器精排 → 取 topK 喂 LLM。
+        // reranker 未启用(key 为空或开关关)时退化为原 topK 粗召回,行为不变。
+        int candidateK = reranker.isActive() ? Math.max(topK * 2, 8) : topK;
+        List<Retrieval> hits = reranker.rerank(searchQuery, knowledgeService.search(searchQuery, candidateK, scopes), topK);
 
         // 把「可跳转目的地目录」追加进给 LLM 的提问(让 LLM 自定动作、但只能从合法路由选);
         // 日志记的是原始 query(controller 侧 dto.getQuery()),不被这段指令污染。
@@ -58,6 +62,7 @@ public class RagService {
 
         KbAnswerVO vo = new KbAnswerVO();
         boolean hasLocal = !hits.isEmpty();
+        List<String> passages = new ArrayList<>();
 
         try {
             if (!hasLocal && livePreamble == null) {
@@ -69,7 +74,6 @@ public class RagService {
             } else {
                 // 有本地命中,或注入了实时数据:严格按资料/实时数据作答——仅依据资料、无依据说明、标来源。
                 // 资料 [1..n] 与 sources 列表一一对应;实时规模走 preamble(编号体系之外)——修引用序号错位。
-                List<String> passages = new ArrayList<>();
                 for (Retrieval r : hits) {
                     passages.add(r.getChunk().getText());
                 }
@@ -120,6 +124,22 @@ public class RagService {
                 && !KbRefusalDetector.isRefusal(vo.getAnswer())
                 && !KbRefusalDetector.isNoDataAnswer(vo.getAnswer())) {
             vo.setAnswer(vo.getAnswer() + "\n(注:库存/需求单/计数等为实时数据,由系统自动查询注入,以业务页面为准)");
+        }
+
+        // 确定性答案后校验(零额外 LLM 调用、毫秒级):引用编号越界剔除、无引用结论标记、数字溯源比对。
+        // 只对 local 模式且有来源的答案生效(general 模式无资料可校验,out_of_scope/error 已清来源)。
+        if ("local".equals(vo.getMode()) && vo.getSources() != null && !vo.getSources().isEmpty()
+                && vo.getAnswer() != null) {
+            AnswerPostChecker.Result pr = AnswerPostChecker.check(vo.getAnswer(), passages, livePreamble);
+            vo.setAnswer(pr.getCleanedAnswer());
+            KbAnswerVO.PostCheck pc = new KbAnswerVO.PostCheck();
+            pc.setPassed(pr.getIssues().isEmpty());
+            pc.setIssues(pr.getIssues());
+            pc.setUnverifiedNumbers(pr.getUnverifiedNumbers());
+            vo.setPostCheck(pc);
+            if (!pc.isPassed()) {
+                log.warn("kb post-check q='{}' issues={} unverified={}", abbrev(query, 40), pr.getIssues(), pr.getUnverifiedNumbers());
+            }
         }
 
         // 解析 LLM 在回答末尾追加的 [[ACTION|...]] 标记 → 结构化动作(按角色白名单校验)+ 剔除正文标记

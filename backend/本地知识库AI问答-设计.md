@@ -1,7 +1,7 @@
 # 慧医云 · 本地知识库 AI 问答(RAG)框架
 
-> 状态:**框架已搭好,可编译可跑通链路**,但三大核心件(向量库 / 嵌入模型 / LLM)目前是零依赖 stub。
-> 选型是**留给你的决策**——本文给矩阵和推荐,你拍板后各加一个 Bean 即可,业务层零改动。
+> 状态:**已落地运行**(SiliconFlow bge-m3 嵌入 + Qwen3 作答 + MySQL 向量存档/内存检索),并已完成子父两级切块、Reranker 精排、确定性答案后校验;实现级细节以《慧医数字医疗应用系统-详细设计文档》4.13 / 6.7 为准,本文保留框架说明与选型矩阵。
+> 2026-12-20 新增:文末「检索链路升级」一节。
 
 ## 一句话定位
 管理员把知识(文档/文本)灌进系统,用户提问时系统**先向量检索相关片段,再喂给大模型作答,并附来源**——
@@ -150,3 +150,21 @@ huiyi.kb:
 5. (可选)前端加文件上传/URL 抓取(现仅手输文本);加 `sourceType=file/url` 分支。
 
 > 决策定了告诉我,我按矩阵里的推荐直接落地对应的 Bean。
+
+
+---
+
+## 检索链路升级(2026-12-20)
+
+```
+提问 → 多轮改写(有 history 时)
+     → 混合检索:精确标识符 SQL LIKE(score=0.99 置顶) + bge-m3 向量余弦(minScore=0.40,scope 先过滤)
+     → 子块 500/60 重叠召回 → 按父块(≤1200 字,句末标点切)合并、返回父文本
+     → 粗召回候选 max(topK×2, 8) → bge-reranker-v2-m3 精排 → topK
+     → LLM 依据片段作答(标 [n] 引用)
+     → 确定性后校验(引用越界剔除 / 无引用标记 / 数字溯源)→ {answer, sources, postCheck}
+```
+
+- 代码:`TextChunker.split()`、`KnowledgeService.search()`、`Reranker`、`AnswerPostChecker`;表结构 `V14__kb_parent_child_chunks.sql`;
+- 配置:`huiyi.kb.chunk.parent-size: 1200`、`huiyi.kb.rerank.enabled/model`;
+- 评测:43 题分层集(`scripts/kb-eval/`),通过率 43/43、recall@5 24/24、后校验 34/35 通过。

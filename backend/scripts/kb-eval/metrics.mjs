@@ -94,7 +94,8 @@ for (const c of cases) {
     const failsA = check(A.resp, c.expect || {});
     const tA = titlesOf(A.resp), tB = titlesOf(B.resp);
     details.push({ id: c.id, tier: c.tier, run: 'A-history', pass: failsA.length === 0, fails: failsA,
-      ms: A.ms, mode: A.resp.data?.mode, sourceCount: tA.length, titles: tA, query: c.query, user: c.user });
+      ms: A.ms, mode: A.resp.data?.mode, sourceCount: tA.length, titles: tA, query: c.query, user: c.user,
+      postCheck: A.resp.data?.postCheck || null });
     details.push({ id: c.id, tier: c.tier, run: 'B-bare', pass: null, ms: B.ms, mode: B.resp.data?.mode,
       sourceCount: tB.length, titles: tB, query: c.query, user: c.user });
     if (c.expect?.sourceTitle) multiAB.push({
@@ -109,7 +110,8 @@ for (const c of cases) {
     const fails = check(resp, c.expect || {});
     const titles = titlesOf(resp);
     details.push({ id: c.id, tier: c.tier, run: 'single', pass: fails.length === 0, fails,
-      ms, mode: resp.data?.mode, sourceCount: titles.length, titles, query: c.query, user: c.user });
+      ms, mode: resp.data?.mode, sourceCount: titles.length, titles, query: c.query, user: c.user,
+      postCheck: resp.data?.postCheck || null });
     console.log(`${fails.length === 0 ? 'PASS' : 'FAIL'} ${c.id} [${c.tier}/${c.user}] ${ms}ms ${c.query}`);
     if (fails.length) console.log(`     - ${fails.join('\n     - ')}`);
   }
@@ -142,7 +144,7 @@ const summary = {
     time: new Date().toISOString(),
     totalCases: cases.length,
     totalAsks: details.length,
-    model: 'Qwen3-30B-A3B-Instruct + bge-m3 (SiliconFlow), topK=5, 混合检索(精确层+向量层)+多轮改写',
+    model: 'Qwen3-30B-A3B-Instruct + bge-m3 + bge-reranker-v2-m3 (SiliconFlow), topK=5, 混合检索(精确层+向量层)+rerank精排+子父切块+多轮改写+确定性后校验',
   },
   evalPassRate: { pass: judged.filter(d => d.pass).length, total: judged.length,
                   rate: pct(judged.filter(d => d.pass).length, judged.length) },
@@ -175,6 +177,13 @@ const summary = {
     const et = judged.filter(d => cases.find(c => c.id === d.id)?.expect?.exactTop);
     return { pass: et.filter(d => d.pass).length, total: et.length, note: '精确标识符(批号)LIKE 层置顶' };
   })(),
+  postCheck: (() => {
+    const pc = judged.filter(d => d.mode === 'local' && d.postCheck);
+    const issueCounts = {};
+    for (const d of pc) for (const i of (d.postCheck.issues || [])) issueCounts[i] = (issueCounts[i] || 0) + 1;
+    return { checked: pc.length, passed: pc.filter(d => d.postCheck.passed).length,
+             issueCounts, note: 'local 模式答案确定性后校验(引用越界/无引用/数字溯源),零额外 LLM 调用' };
+  })(),
   details,
 };
 fs.writeFileSync(path.join(DIR, 'metrics-latest.json'), JSON.stringify(summary, null, 2), 'utf8');
@@ -188,3 +197,4 @@ console.log(`多轮命中率   : 带改写 ${summary.multiTurnAblation.rateWithR
 console.log(`拒答正确率   : ${summary.refusalPrecision.correct}/${summary.refusalPrecision.total} = ${summary.refusalPrecision.rate}%`);
 console.log(`隔离用例     : ${summary.isolation.pass}/${summary.isolation.total} 通过, 泄露 ${summary.isolation.leak}`);
 console.log(`延迟 p50/p95 : ${summary.latencyMs.p50}ms / ${summary.latencyMs.p95}ms`);
+console.log(`后校验       : ${summary.postCheck.passed}/${summary.postCheck.checked} 通过, issues=${JSON.stringify(summary.postCheck.issueCounts)}`);

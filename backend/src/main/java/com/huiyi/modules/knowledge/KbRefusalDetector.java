@@ -17,7 +17,11 @@ public final class KbRefusalDetector {
     public static boolean isRefusal(String answer) {
         if (answer == null) return false;
         String a = answer.trim();
-        return a.contains("不在") && a.contains("服务范围");
+        // 标准拒答话术(不在 + 服务范围);以及模型依据"隐私/权限政策"类资料作出的明确拒绝
+        // (实测 R02:对照平台操作手册答"涉及个人隐私或系统内部数据的导出请求会被拒绝…",无 [n] 引用,
+        //  语义上是拒绝却没清来源——补确定性关键词,避免"拒绝却列 5 条来源"的矛盾展示)
+        if (a.contains("不在") && a.contains("服务范围")) return true;
+        return a.contains("会被拒绝") || a.contains("无法导出") || a.contains("不能导出");
     }
 
     /** 资料引用标记 [n](判断"暂无数据"答案是否还引用了资料:引用=部分可答,保留来源;未引用=整体无据,应清来源)。 */

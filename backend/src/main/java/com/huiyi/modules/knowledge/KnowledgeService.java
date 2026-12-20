@@ -73,28 +73,34 @@ public class KnowledgeService {
         doc.setCreatedAt(LocalDateTime.now());
         docMapper.insert(doc);
 
-        List<String> pieces = chunker.chunk(text);
+        // 子父两级切块:父块(上下文) + 子块(嵌入/检索单元);命中子块时返回父块文本(召回子块、返回父块)
+        List<TextChunker.ParentChunk> parents = chunker.split(text);
         String metaJson = buildMeta(doc);
-        for (int i = 0; i < pieces.size(); i++) {
-            String piece = pieces.get(i);
-            KnowledgeChunk row = new KnowledgeChunk();
-            row.setDocId(doc.getId());
-            row.setOrdinal(i);
-            row.setText(piece);
-            row.setTokenCount(piece.length());
-            row.setMetadata(metaJson);
-            row.setCreatedAt(LocalDateTime.now());
-            chunkMapper.insert(row);
+        int ordinal = 0;
+        for (TextChunker.ParentChunk pc : parents) {
+            for (String piece : pc.getChildren()) {
+                int ord = ordinal++;
+                KnowledgeChunk row = new KnowledgeChunk();
+                row.setDocId(doc.getId());
+                row.setOrdinal(ord);
+                row.setParentIndex(pc.getIndex());
+                row.setParentText(pc.getText());
+                row.setText(piece);
+                row.setTokenCount(piece.length());
+                row.setMetadata(metaJson);
+                row.setCreatedAt(LocalDateTime.now());
+                chunkMapper.insert(row);
 
-            float[] vec = embedding.embed(piece);
-            vectorStore.upsert(vectorKey(doc.getId(), i), vec,
-                    Map.of("docId", String.valueOf(doc.getId()),
-                            "ordinal", String.valueOf(i),
-                            "scope", doc.getScope()));
+                float[] vec = embedding.embed(piece);
+                vectorStore.upsert(vectorKey(doc.getId(), ord), vec,
+                        Map.of("docId", String.valueOf(doc.getId()),
+                                "ordinal", String.valueOf(ord),
+                                "scope", doc.getScope()));
+            }
         }
-        doc.setChunkCount(pieces.size());
+        doc.setChunkCount(ordinal);
         docMapper.updateById(doc);
-        log.info("kb ingest doc={} chunks={} emb={}", doc.getId(), pieces.size(), embedding.name());
+        log.info("kb ingest doc={} parents={} chunks={} emb={}", doc.getId(), parents.size(), ordinal, embedding.name());
         return doc.getId();
     }
 
@@ -109,8 +115,8 @@ public class KnowledgeService {
      *  注意:query 应为"独立完整的问题"(多轮追问需先经 ChatProvider.rewrite 消解代词,由 RagService 负责)——
      *  嵌入模型不理解上下文,直接嵌入"它有什么注意事项"会召回错误文档。 */
     public List<Retrieval> search(String query, int topK, Set<String> allowedScopes) {
-        List<Retrieval> out = new ArrayList<>(topK);
-        java.util.Set<String> seen = new java.util.HashSet<>();   // "docId:ordinal" 去重(精确层优先,语义层不重复)
+        List<Retrieval> raw = new ArrayList<>();   // 子块级候选:精确层在前,语义层按分降序
+        java.util.Set<String> seenChild = new java.util.HashSet<>();   // "docId:ordinal" 去重(精确层优先,语义层不重复)
 
         // ① 精确层:标识符 LIKE 命中的块置顶(确定性 > 语义相似度;不受 minScore 约束)
         String token = firstExactToken(query);
@@ -126,8 +132,8 @@ public class KnowledgeService {
                 if (allowedScopes != null && !allowedScopes.contains(scope)) {
                     continue;   // 精确层同样受行级隔离:批文命中的文档若无权可见,不返回(防侧信道)
                 }
-                if (seen.add(ck.getDocId() + ":" + ck.getOrdinal())) {
-                    out.add(new Retrieval(ck, 0.99));
+                if (seenChild.add(ck.getDocId() + ":" + ck.getOrdinal())) {
+                    raw.add(new Retrieval(ck, 0.99));
                     exactCnt++;
                 }
             }
@@ -144,7 +150,7 @@ public class KnowledgeService {
             }
             long docId = Long.parseLong(parts[0]);
             int ordinal = Integer.parseInt(parts[1]);
-            if (!seen.add(docId + ":" + ordinal)) {
+            if (!seenChild.add(docId + ":" + ordinal)) {
                 continue;   // 精确层已收,不重复
             }
             KnowledgeChunk ck = chunkMapper.selectOne(new LambdaQueryWrapper<KnowledgeChunk>()
@@ -152,9 +158,24 @@ public class KnowledgeService {
                     .eq(KnowledgeChunk::getOrdinal, ordinal)
                     .last("limit 1"));
             if (ck != null) {
-                out.add(new Retrieval(ck, h.getScore()));
+                raw.add(new Retrieval(ck, h.getScore()));
             }
         }
+
+        // ③ 子块命中 → 父块合并:同一父块被多个子块命中只保留一次(取最高分),换回父块文本
+        //    ("召回子块、返回父块":子块小而准负责匹配,父块上下文完整负责喂 LLM)。
+        Map<String, Retrieval> merged = new LinkedHashMap<>();
+        for (Retrieval r : raw) {
+            KnowledgeChunk ck = r.getChunk();
+            String groupKey = ck.getDocId() + ":" + (ck.getParentIndex() != null ? "p" + ck.getParentIndex() : "c" + ck.getOrdinal());
+            Retrieval ex = merged.get(groupKey);
+            if (ex == null) {
+                merged.put(groupKey, new Retrieval(parentView(ck), r.getScore()));
+            } else if (r.getScore() > ex.getScore()) {
+                ex.setScore(r.getScore());
+            }
+        }
+        List<Retrieval> out = new ArrayList<>(merged.values());
         if (out.size() > topK) {
             out = new ArrayList<>(out.subList(0, topK));   // 精确层优先占坑,语义层补足
         }
@@ -173,6 +194,24 @@ public class KnowledgeService {
                     qs, minScore, exactCnt, sb, out.size());
         }
         return out;
+    }
+
+    /** 命中子块 → 返回父块视图:文本换成父块全文,ordinal 换成父块序号(来源定位到父块);旧数据(无父块)原样返回。 */
+    private static KnowledgeChunk parentView(KnowledgeChunk ck) {
+        if (ck.getParentText() == null || ck.getParentText().isBlank()) {
+            return ck;
+        }
+        KnowledgeChunk v = new KnowledgeChunk();
+        v.setId(ck.getId());
+        v.setDocId(ck.getDocId());
+        v.setOrdinal(ck.getParentIndex() == null ? ck.getOrdinal() : ck.getParentIndex());
+        v.setParentIndex(ck.getParentIndex());
+        v.setParentText(ck.getParentText());
+        v.setText(ck.getParentText());
+        v.setTokenCount(ck.getParentText().length());
+        v.setMetadata(ck.getMetadata());
+        v.setCreatedAt(ck.getCreatedAt());
+        return v;
     }
 
     /** 取第一个"像精确标识符"的 token(全大写批文/长短号;普通英文单词如 antibiotic 长度≥8 也会命中,

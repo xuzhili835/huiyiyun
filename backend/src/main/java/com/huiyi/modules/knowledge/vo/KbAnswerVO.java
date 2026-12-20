@@ -13,6 +13,17 @@ public class KbAnswerVO {
     private List<Source> sources;
     private String mode;   // local=本地资料作答 / general=本地0命中,回退通用知识(前端据此显「通用知识」标识)
     private List<Action> actions;   // 可交互动作(LLM 自定跳转;后端按角色白名单校验,前端渲染可点按钮)
+    private PostCheck postCheck;    // 确定性后校验结果(引用编号越界/无引用结论/数字溯源),仅 local 模式有
+
+    /** 后校验结果:passed=全部通过;issues=命中问题(如 citation_out_of_range:9 / uncited_answer / number_not_in_source)。 */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PostCheck {
+        private boolean passed;
+        private List<String> issues;
+        private List<String> unverifiedNumbers;
+    }
 
     @Data
     @NoArgsConstructor

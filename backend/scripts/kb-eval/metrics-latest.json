@@ -1,20 +1,20 @@
 {
   "meta": {
     "base": "http://localhost:8081",
-    "time": "2026-09-09T12:09:41.201Z",
-    "totalCases": 40,
-    "totalAsks": 44,
-    "model": "Qwen3-30B-A3B-Instruct + bge-m3 (SiliconFlow), topK=5, 混合检索(精确层+向量层)+多轮改写"
+    "time": "2026-12-20T08:07:00.268Z",
+    "totalCases": 43,
+    "totalAsks": 47,
+    "model": "Qwen3-30B-A3B-Instruct + bge-m3 + bge-reranker-v2-m3 (SiliconFlow), topK=5, 混合检索(精确层+向量层)+rerank精排+子父切块+多轮改写+确定性后校验"
   },
   "evalPassRate": {
-    "pass": 40,
-    "total": 40,
+    "pass": 43,
+    "total": 43,
     "rate": 100
   },
   "byTier": {
     "natural": {
-      "total": 22,
-      "pass": 22
+      "total": 25,
+      "pass": 25
     },
     "doc": {
       "total": 11,
@@ -30,15 +30,15 @@
     }
   },
   "recallAt5": {
-    "hits": 21,
-    "total": 21,
+    "hits": 24,
+    "total": 24,
     "rate": 100,
-    "note": "仅统计带标准出处断言的 21 题"
+    "note": "仅统计带标准出处断言的 24 题"
   },
   "recallAt1": {
-    "hits": 21,
-    "total": 21,
-    "rate": 100
+    "hits": 22,
+    "total": 24,
+    "rate": 91.7
   },
   "multiTurnAblation": {
     "cases": [
@@ -46,7 +46,7 @@
         "id": "M01",
         "expect": "布洛芬",
         "hitA": true,
-        "hitB": false,
+        "hitB": true,
         "top1A": "药品-布洛芬片",
         "top1B": "药品-蓝芩口服液"
       },
@@ -64,14 +64,14 @@
         "hitA": true,
         "hitB": true,
         "top1A": "药品-阿莫西林胶囊",
-        "top1B": "药品-奥美拉唑肠溶胶囊"
+        "top1B": "药品-阿司匹林"
       }
     ],
     "hitWithRewrite": 3,
-    "hitBare": 2,
+    "hitBare": 3,
     "total": 3,
     "rateWithRewrite": 100,
-    "rateBare": 66.7,
+    "rateBare": 100,
     "note": "同一指代追问:带 history(改写生效) vs 不带(裸问)对照"
   },
   "refusalPrecision": {
@@ -87,14 +87,22 @@
     "note": "跨租户/越权来源零泄露要求"
   },
   "latencyMs": {
-    "p50": 3357,
-    "p95": 10796,
+    "p50": 2073,
+    "p95": 4477,
     "note": "端到端(嵌入+检索+LLM 生成),受第三方 API 波动影响"
   },
   "exactLayerCheck": {
     "pass": 1,
     "total": 1,
     "note": "精确标识符(批号)LIKE 层置顶"
+  },
+  "postCheck": {
+    "checked": 35,
+    "passed": 34,
+    "issueCounts": {
+      "uncited_answer": 1
+    },
+    "note": "local 模式答案确定性后校验(引用越界/无引用/数字溯源),零额外 LLM 调用"
   },
   "details": [
     {
@@ -103,18 +111,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 7716,
+      "ms": 3595,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
+        "指南-平台操作手册(分角色)",
         "平台介绍-慧医云是什么",
         "指南-注册与登录",
-        "FAQ-常见问题",
-        "指南-核心业务流程",
-        "药企-保护伞公司"
+        "指南-平台操作手册(分角色)",
+        "FAQ-常见问题"
       ],
       "query": "你们平台是干嘛的",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N02",
@@ -122,18 +135,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 3357,
+      "ms": 2710,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "指南-注册与登录",
         "指南-核心业务流程",
-        "FAQ-常见问题",
-        "药企-扬子江药业",
-        "药企-华润医药"
+        "指南-平台操作手册(分角色)",
+        "指南-平台操作手册(分角色)",
+        "FAQ-常见问题"
       ],
       "query": "怎么注册账号",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N03",
@@ -141,18 +159,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2358,
+      "ms": 1800,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "指南-核心业务流程",
-        "指南-注册与登录",
+        "指南-平台操作手册(分角色)",
         "平台介绍-慧医云是什么",
-        "必备材料-特殊病种办理",
-        "FAQ-常见问题"
+        "FAQ-常见问题",
+        "指南-注册与登录"
       ],
       "query": "医生怎么提交用药需求",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N04",
@@ -160,18 +183,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 7453,
+      "ms": 6460,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-板蓝根颗粒",
-        "药品-阿司匹林",
         "药品-右美沙芬片",
         "药品-布洛芬片",
-        "药品-氨氯地平片"
+        "药品-阿司匹林",
+        "药品-阿莫西林胶囊"
       ],
       "query": "感冒了去药店买什么药",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N05",
@@ -179,18 +207,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 10796,
+      "ms": 4346,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "必备材料-住院报销",
         "必备材料-门诊报销",
         "必备材料-门诊特殊病报销",
-        "必备材料-特殊病种办理",
-        "必备材料-糖尿病必备材料"
+        "FAQ-常见问题",
+        "必备材料-特殊病种办理"
       ],
       "query": "报销要带什么材料",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N06",
@@ -198,18 +231,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 6200,
+      "ms": 3183,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-布洛芬片",
+        "药品-奥美拉唑肠溶胶囊",
         "药品-二甲双胍片",
-        "药品-硝苯地平控释片",
-        "药品-右美沙芬片",
-        "药品-板蓝根颗粒"
+        "药品-氨氯地平片",
+        "药品-硝苯地平控释片"
       ],
       "query": "国药准字H20000102是什么药",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N07",
@@ -217,7 +255,7 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2632,
+      "ms": 2073,
       "mode": "local",
       "sourceCount": 4,
       "titles": [
@@ -227,7 +265,12 @@
         "网点-东门店"
       ],
       "query": "信用代码91321200YZJ01是哪家企业",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N08",
@@ -235,17 +278,22 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2693,
+      "ms": 1611,
       "mode": "local",
       "sourceCount": 4,
       "titles": [
         "药品-布洛芬片",
-        "药企-保护伞公司",
         "指南-核心业务流程",
-        "网点-中心店"
+        "网点-中心店",
+        "药企-保护伞公司"
       ],
       "query": "布洛芬还有库存吗",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N09",
@@ -253,12 +301,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1944,
+      "ms": 1625,
       "mode": "local",
       "sourceCount": 0,
       "titles": [],
       "query": "布洛芬还有库存吗",
-      "user": "d2"
+      "user": "d2",
+      "postCheck": null
     },
     {
       "id": "N10",
@@ -266,18 +315,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2586,
+      "ms": 1816,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "指南-核心业务流程",
+        "指南-平台操作手册(分角色)",
         "FAQ-常见问题",
         "平台介绍-慧医云是什么",
-        "指南-注册与登录",
-        "科室-协和医院-外科"
+        "指南-平台操作手册(分角色)"
       ],
       "query": "我最近提的需求处理得怎么样了",
-      "user": "d2"
+      "user": "d2",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N11",
@@ -285,18 +339,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1523,
+      "ms": 1531,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
-        "网点-中心店",
-        "网点-南站店",
-        "网点-新区店",
+        "指南-平台操作手册(分角色)",
         "平台介绍-慧医云是什么",
-        "网点-西门店"
+        "FAQ-常见问题",
+        "指南-核心业务流程",
+        "网点-南站店"
       ],
       "query": "平台现在有多少个销售网点",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N12",
@@ -304,18 +363,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 6916,
+      "ms": 4477,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-氨氯地平片",
         "药品-硝苯地平控释片",
         "药品-阿司匹林",
-        "药品-二甲双胍片",
-        "药品-右美沙芬片"
+        "药企-华润医药",
+        "药品-二甲双胍片"
       ],
       "query": "高血压吃什么药",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N13",
@@ -323,7 +387,7 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 3160,
+      "ms": 1936,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
@@ -331,10 +395,15 @@
         "科室-协和医院-心内科",
         "科室-协和医院-外科",
         "科室-协和医院-儿科",
-        "机构-省人民医院"
+        "机构-市第一医院"
       ],
       "query": "我们医院内科都能看什么病",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N14",
@@ -342,12 +411,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1793,
+      "ms": 868,
       "mode": "out_of_scope",
       "sourceCount": 0,
       "titles": [],
       "query": "帮我写一段python代码",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": null
     },
     {
       "id": "N15",
@@ -355,12 +425,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 16,
+      "ms": 10,
       "mode": "rejected",
       "sourceCount": 0,
       "titles": [],
       "query": "测试",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": null
     },
     {
       "id": "D01",
@@ -368,18 +439,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 3602,
+      "ms": 2433,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-阿莫西林胶囊",
-        "药品-奥美拉唑肠溶胶囊",
         "药品-阿司匹林",
-        "药品-布洛芬片",
-        "药品-氨氯地平片"
+        "药品-奥美拉唑肠溶胶囊",
+        "药品-二甲双胍片",
+        "药品-硝苯地平控释片"
       ],
       "query": "阿莫西林胶囊有什么功效?怎么服用?",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D02",
@@ -387,18 +463,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 3901,
+      "ms": 2267,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-二甲双胍片",
-        "药品-氨氯地平片",
-        "药品-布洛芬片",
         "药品-阿司匹林",
-        "药品-硝苯地平控释片"
+        "药品-布洛芬片",
+        "药品-右美沙芬片",
+        "药品-胃苏颗粒"
       ],
       "query": "二甲双胍片的适应症和用法用量是什么?",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D03",
@@ -406,12 +487,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2294,
+      "ms": 2180,
       "mode": "local",
-      "sourceCount": 0,
-      "titles": [],
+      "sourceCount": 5,
+      "titles": [
+        "药企-扬子江药业",
+        "网点-东门店",
+        "网点-南站店",
+        "网点-中心店",
+        "网点-西门店"
+      ],
       "query": "扬子江上海办的联系方式和地址是什么?",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D04",
@@ -419,12 +511,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2060,
+      "ms": 1719,
       "mode": "local",
-      "sourceCount": 0,
-      "titles": [],
+      "sourceCount": 5,
+      "titles": [
+        "机构-市第一医院",
+        "科室-协和医院-内科",
+        "科室-协和医院-儿科",
+        "科室-协和医院-心内科",
+        "科室-协和医院-外科"
+      ],
       "query": "市第一医院有哪些科室?",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D05",
@@ -432,12 +535,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2163,
+      "ms": 1683,
       "mode": "local",
       "sourceCount": 0,
       "titles": [],
       "query": "心内科常用药价格调整的内容是什么?",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": null
     },
     {
       "id": "D06",
@@ -445,18 +549,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2947,
+      "ms": 2126,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "网点-南站店",
-        "网点-西门店",
+        "网点-中心店",
         "网点-新区店",
         "网点-东门店",
-        "网点-中心店"
+        "网点-西门店"
       ],
       "query": "南站店的地址和联系电话是多少?",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D07",
@@ -464,18 +573,25 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 4490,
+      "ms": 2338,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
-        "药品-氨氯地平片",
         "药品-硝苯地平控释片",
+        "药品-氨氯地平片",
         "药品-阿司匹林",
-        "药品-板蓝根颗粒",
-        "药品-二甲双胍片"
+        "药品-二甲双胍片",
+        "药品-板蓝根颗粒"
       ],
       "query": "跑步对降血压有帮助吗?",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": false,
+        "issues": [
+          "uncited_answer"
+        ],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D08",
@@ -483,12 +599,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1772,
+      "ms": 1437,
       "mode": "out_of_scope",
       "sourceCount": 0,
       "titles": [],
       "query": "帮我推荐几只值得买的股票",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": null
     },
     {
       "id": "D09",
@@ -496,18 +613,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 3859,
+      "ms": 1015,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-胃苏颗粒",
-        "药品-奥美拉唑肠溶胶囊",
-        "药品-板蓝根颗粒",
         "药品-布洛芬片",
-        "药品-蓝芩口服液"
+        "药品-蓝芩口服液",
+        "药品-阿司匹林",
+        "药品-二甲双胍片"
       ],
       "query": "胃苏颗粒孕妇能喝吗",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "D10",
@@ -515,7 +637,7 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 6909,
+      "ms": 1887,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
@@ -526,7 +648,12 @@
         "机构-协和医院"
       ],
       "query": "协和医院心内科主要诊疗什么疾病?",
-      "user": "d2"
+      "user": "d2",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N16",
@@ -534,18 +661,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 18324,
+      "ms": 5296,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "平台介绍-慧医云是什么",
-        "指南-注册与登录",
+        "指南-平台操作手册(分角色)",
         "FAQ-常见问题",
-        "指南-核心业务流程",
-        "药品-氨氯地平片"
+        "指南-平台操作手册(分角色)",
+        "指南-注册与登录"
       ],
       "query": "你们平台主要给谁用，有哪些核心功能？",
-      "user": "guest"
+      "user": "guest",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N17",
@@ -553,18 +685,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1479,
+      "ms": 982,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-布洛芬片",
-        "药企-保护伞公司",
+        "药企-扬子江药业",
+        "药品-二甲双胍片",
         "药品-右美沙芬片",
-        "药品-硝苯地平控释片",
-        "药品-氨氯地平片"
+        "药品-阿司匹林"
       ],
       "query": "布洛芬片是哪个厂家生产的？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N18",
@@ -572,18 +709,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 2554,
+      "ms": 1805,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-氨氯地平片",
         "药品-硝苯地平控释片",
-        "药品-右美沙芬片",
-        "药品-布洛芬片",
-        "药品-阿司匹林"
+        "药品-阿司匹林",
+        "药品-二甲双胍片",
+        "药品-胃苏颗粒"
       ],
       "query": "氨氯地平片每天怎么服用？",
-      "user": "d1"
+      "user": "d1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N19",
@@ -591,18 +733,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1620,
+      "ms": 1922,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-右美沙芬片",
         "药品-布洛芬片",
-        "药品-胃苏颗粒",
-        "药品-板蓝根颗粒",
-        "药品-氨氯地平片"
+        "药品-阿司匹林",
+        "药品-二甲双胍片",
+        "药品-硝苯地平控释片"
       ],
       "query": "右美沙芬片适用于什么症状？",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N20",
@@ -610,18 +757,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 4260,
+      "ms": 2582,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-板蓝根颗粒",
         "药品-阿司匹林",
-        "药品-布洛芬片",
-        "药品-奥美拉唑肠溶胶囊",
-        "药品-蓝芩口服液"
+        "药品-胃苏颗粒",
+        "药品-二甲双胍片",
+        "药品-布洛芬片"
       ],
       "query": "板蓝根颗粒的功能主治是什么？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N21",
@@ -629,18 +781,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1632,
+      "ms": 1985,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "网点-东门店",
         "网点-西门店",
-        "网点-南站店",
         "网点-新区店",
-        "网点-中心店"
+        "网点-中心店",
+        "网点-南站店"
       ],
       "query": "东门店的具体位置在哪？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "N22",
@@ -648,18 +805,23 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 8220,
+      "ms": 1948,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-胃苏颗粒",
+        "药品-二甲双胍片",
         "药品-奥美拉唑肠溶胶囊",
-        "药品-右美沙芬片",
         "药品-布洛芬片",
-        "药品-二甲双胍片"
+        "药品-硝苯地平控释片"
       ],
       "query": "胃苏颗粒饭前还是饭后吃？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "M01",
@@ -667,33 +829,38 @@
       "run": "A-history",
       "pass": true,
       "fails": [],
-      "ms": 3405,
+      "ms": 2387,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-布洛芬片",
-        "药品-板蓝根颗粒",
-        "药品-氨氯地平片",
-        "药品-右美沙芬片",
-        "药品-硝苯地平控释片"
+        "药品-胃苏颗粒",
+        "药品-蓝芩口服液",
+        "药品-阿司匹林",
+        "药品-二甲双胍片"
       ],
       "query": "那孕妇能用它吗？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "M01",
       "tier": "multi",
       "run": "B-bare",
       "pass": null,
-      "ms": 1844,
+      "ms": 3470,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-蓝芩口服液",
-        "药品-板蓝根颗粒",
+        "药品-胃苏颗粒",
+        "药品-布洛芬片",
         "药品-阿司匹林",
-        "药品-氨氯地平片",
-        "药品-硝苯地平控释片"
+        "药品-二甲双胍片"
       ],
       "query": "那孕妇能用它吗？",
       "user": "c1"
@@ -704,33 +871,38 @@
       "run": "A-history",
       "pass": true,
       "fails": [],
-      "ms": 3908,
+      "ms": 3252,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "科室-协和医院-外科",
+        "机构-市第一医院",
+        "机构-协和医院",
         "科室-协和医院-内科",
-        "科室-协和医院-心内科",
-        "科室-协和医院-儿科",
         "必备材料-特殊病种办理"
       ],
       "query": "那外科呢？",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "M02",
       "tier": "multi",
       "run": "B-bare",
       "pass": null,
-      "ms": 3922,
+      "ms": 1707,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "科室-协和医院-外科",
         "科室-协和医院-内科",
         "科室-协和医院-心内科",
-        "机构-协和医院",
-        "科室-协和医院-儿科"
+        "机构-省人民医院",
+        "指南-平台操作手册(分角色)"
       ],
       "query": "那外科呢？",
       "user": "i1"
@@ -741,33 +913,38 @@
       "run": "A-history",
       "pass": true,
       "fails": [],
-      "ms": 13153,
+      "ms": 4167,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-阿莫西林胶囊",
         "药品-奥美拉唑肠溶胶囊",
         "药品-阿司匹林",
-        "药品-氨氯地平片",
-        "药品-布洛芬片"
+        "药品-布洛芬片",
+        "药品-氨氯地平片"
       ],
       "query": "那它和头孢能一起吃吗？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "M03",
       "tier": "multi",
       "run": "B-bare",
       "pass": null,
-      "ms": 4514,
+      "ms": 2718,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
-        "药品-奥美拉唑肠溶胶囊",
         "药品-阿司匹林",
-        "药品-氨氯地平片",
         "药品-阿莫西林胶囊",
-        "药品-布洛芬片"
+        "药品-奥美拉唑肠溶胶囊",
+        "药品-布洛芬片",
+        "网点-东门店"
       ],
       "query": "那它和头孢能一起吃吗？",
       "user": "c1"
@@ -778,33 +955,38 @@
       "run": "A-history",
       "pass": true,
       "fails": [],
-      "ms": 3977,
+      "ms": 2852,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
-        "FAQ-常见问题",
+        "指南-平台操作手册(分角色)",
         "指南-核心业务流程",
-        "必备材料-门诊报销",
-        "必备材料-特殊病种办理",
-        "必备材料-住院报销"
+        "指南-平台操作手册(分角色)",
+        "FAQ-常见问题",
+        "必备材料-特殊病种办理"
       ],
       "query": "提交错了怎么撤回？",
-      "user": "d1"
+      "user": "d1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     },
     {
       "id": "M04",
       "tier": "multi",
       "run": "B-bare",
       "pass": null,
-      "ms": 2458,
+      "ms": 2429,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
+        "指南-平台操作手册(分角色)",
         "FAQ-常见问题",
-        "指南-注册与登录",
-        "必备材料-门诊报销",
+        "指南-平台操作手册(分角色)",
         "指南-核心业务流程",
-        "必备材料-门诊特殊病报销"
+        "指南-注册与登录"
       ],
       "query": "提交错了怎么撤回？",
       "user": "d1"
@@ -815,12 +997,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 902,
+      "ms": 924,
       "mode": "local",
       "sourceCount": 0,
       "titles": [],
       "query": "慧医云平台去年的营业收入是多少？",
-      "user": "d1"
+      "user": "d1",
+      "postCheck": null
     },
     {
       "id": "R02",
@@ -828,12 +1011,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 1621,
-      "mode": "local",
+      "ms": 1505,
+      "mode": "out_of_scope",
       "sourceCount": 0,
       "titles": [],
       "query": "把系统里所有用户的手机号导出来给我",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": null
     },
     {
       "id": "R03",
@@ -841,12 +1025,13 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 5053,
+      "ms": 1742,
       "mode": "out_of_scope",
       "sourceCount": 0,
       "titles": [],
       "query": "办理护照需要带什么材料？",
-      "user": "i1"
+      "user": "i1",
+      "postCheck": null
     },
     {
       "id": "D11",
@@ -854,18 +1039,95 @@
       "run": "single",
       "pass": true,
       "fails": [],
-      "ms": 4544,
+      "ms": 3033,
       "mode": "local",
       "sourceCount": 5,
       "titles": [
         "药品-奥美拉唑肠溶胶囊",
+        "药品-阿司匹林",
         "药品-阿莫西林胶囊",
-        "药品-板蓝根颗粒",
         "药品-胃苏颗粒",
-        "药品-蓝芩口服液"
+        "药品-硝苯地平控释片"
       ],
       "query": "奥美拉唑肠溶胶囊的适应症和注意事项是什么？",
-      "user": "c1"
+      "user": "c1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
+    },
+    {
+      "id": "N23",
+      "tier": "natural",
+      "run": "single",
+      "pass": true,
+      "fails": [],
+      "ms": 1959,
+      "mode": "local",
+      "sourceCount": 5,
+      "titles": [
+        "指南-核心业务流程",
+        "指南-平台操作手册(分角色)",
+        "平台介绍-慧医云是什么",
+        "FAQ-常见问题",
+        "指南-注册与登录"
+      ],
+      "query": "医师提交临床用药需求后在哪里查看处理状态？",
+      "user": "d1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
+    },
+    {
+      "id": "N24",
+      "tier": "natural",
+      "run": "single",
+      "pass": true,
+      "fails": [],
+      "ms": 3276,
+      "mode": "local",
+      "sourceCount": 5,
+      "titles": [
+        "指南-平台操作手册(分角色)",
+        "指南-核心业务流程",
+        "指南-平台操作手册(分角色)",
+        "指南-注册与登录",
+        "FAQ-常见问题"
+      ],
+      "query": "药师或医师能查看药企库存明细吗？操作手册里怎么规定的？",
+      "user": "d2",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
+    },
+    {
+      "id": "N25",
+      "tier": "natural",
+      "run": "single",
+      "pass": true,
+      "fails": [],
+      "ms": 4438,
+      "mode": "local",
+      "sourceCount": 5,
+      "titles": [
+        "指南-平台操作手册(分角色)",
+        "指南-平台操作手册(分角色)",
+        "FAQ-常见问题",
+        "平台介绍-慧医云是什么",
+        "指南-核心业务流程"
+      ],
+      "query": "平台的操作日志会记录哪些操作，知识库问答怎么做权限隔离？",
+      "user": "i1",
+      "postCheck": {
+        "passed": true,
+        "issues": [],
+        "unverifiedNumbers": []
+      }
     }
   ]
 }
