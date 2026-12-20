@@ -67,7 +67,7 @@ public class SiliconFlowEmbeddingProvider implements EmbeddingProvider {
                     .build();
             // 429 限流(RPM):重建知识库会在几十秒内连续嵌入几十块,超过 RPM 后需等窗口释放
             HttpResponse<String> resp = null;
-            long[] backoffMs = {5000, 10000, 20000};
+            long[] backoffMs = {15000, 20000, 30000};
             for (int attempt = 0; attempt <= backoffMs.length; attempt++) {
                 resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                 if (resp.statusCode() != 429 || attempt == backoffMs.length) {
